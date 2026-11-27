@@ -130,6 +130,7 @@ const DEFAULT_SETTINGS = {
   cover_days: 30,
   exclude_warehouses: 'Goods In Transit',
   currency: 'MYR',
+  floor_company: '',
   floor_stores: '',
   floor_wip: '',
   floor_fg: '',
@@ -2262,20 +2263,71 @@ function floorMs(row) {
   return Number.isFinite(ms) ? ms : 0;
 }
 
+function floorTop(values, skip = []) {
+  const count = new Map();
+  for (const v of values) if (v && !skip.includes(v)) count.set(v, (count.get(v) || 0) + 1);
+  return [...count.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+}
+
 async function floorWarehouses(settings) {
-  const company = settings.floor_company || settings.company || null;
-  const all = await getList('Warehouse', { fields: ['name', 'is_group', 'disabled', 'company'], limit: 0 });
+  const [all, allStations, allCards] = await Promise.all([
+    getList('Warehouse', { fields: ['name', 'is_group', 'disabled', 'company'], limit: 0 }),
+    getList('Workstation', { fields: ['name', 'production_capacity', 'status', 'warehouse'], limit: 0 }).catch(() =>
+      getList('Workstation', { fields: ['name', 'production_capacity'], limit: 0 })
+    ),
+    getList('Job Card', {
+      fields: ['name', 'workstation', 'status', 'for_quantity', 'total_completed_qty', 'work_order', 'operation', 'company'],
+      filters: [['status', 'in', ['Open', 'Work In Progress', 'Material Transferred']], ['docstatus', '<', 2]],
+      orderBy: 'creation asc',
+      limit: 0,
+    }),
+  ]);
   const byName = new Map(all.map((w) => [w.name, w]));
+  const company = settings.floor_company || floorTop(allCards.map((c) => c.company)) || settings.company || null;
+  const cards = company ? allCards.filter((c) => !c.company || c.company === company) : allCards;
+  const ownStation = new Set(cards.map((c) => c.workstation));
+  const otherStation = new Set(allCards.filter((c) => !cards.includes(c)).map((c) => c.workstation));
+  const stations = allStations.filter((s) => {
+    if (ownStation.has(s.name)) return true;
+    if (s.warehouse) return !company || byName.get(s.warehouse)?.company === company;
+    return !otherStation.has(s.name);
+  });
+  const woNames = [...new Set(cards.map((c) => c.work_order).filter(Boolean))];
+  const orders = woNames.length
+    ? await getList('Work Order', {
+        fields: ['name', 'source_warehouse', 'wip_warehouse', 'fg_warehouse'],
+        filters: [['name', 'in', woNames]],
+        limit: 0,
+      }).catch(() => [])
+    : [];
+  const usable = (w) => {
+    const info = byName.get(w);
+    return !!info && !num(info.is_group) && !num(info.disabled) && (!company || info.company === company);
+  };
+  const derived = {};
+  derived.stores = floorTop(orders.map((o) => o.source_warehouse).filter(usable));
+  derived.wip = floorTop(
+    [...orders.map((o) => o.wip_warehouse), ...stations.filter((s) => ownStation.has(s.name)).map((s) => s.warehouse)].filter(usable),
+    [derived.stores]
+  );
+  derived.fg = floorTop(orders.map((o) => o.fg_warehouse).filter(usable), [derived.stores, derived.wip]);
   const found = {};
   const problems = [];
   const owner = {};
+  const source = {};
   for (const { role, key, prefix, label } of FLOOR_ROLES) {
     let names = floorList(settings[key]);
+    source[role] = 'settings';
+    if (!names.length && derived[role]) {
+      names = [derived[role]];
+      source[role] = 'work orders';
+    }
     if (!names.length) {
       const guess = all.find(
-        (w) => !num(w.is_group) && !num(w.disabled) && w.name.startsWith(prefix) && (!company || w.company === company)
+        (w) => !num(w.is_group) && !num(w.disabled) && w.name.startsWith(prefix) && (!company || w.company === company) && !owner[w.name]
       );
       if (guess) names = [guess.name];
+      source[role] = 'name';
     }
     const good = [];
     for (const w of [...new Set(names)]) {
@@ -2293,7 +2345,7 @@ async function floorWarehouses(settings) {
     found[role] = good;
     if (!good.length && role === 'stores') problems.push('No Stores warehouse found. Set one in Copilot Settings.');
   }
-  return { found, problems, company };
+  return { found, problems, company, source, stations, cards };
 }
 
 async function floorCurrency(company, settings) {
@@ -2310,7 +2362,7 @@ async function buildFloorSnapshot() {
   const hit = cacheGet('floor_snapshot', 10000);
   if (hit) return hit;
   const settings = getSettings();
-  const { found, problems, company } = await floorWarehouses(settings);
+  const { found, problems, company, source, stations, cards } = await floorWarehouses(settings);
   const { stores, wip, fg } = found;
   const wipSet = new Set(wip);
   const fgSet = new Set(fg);
@@ -2352,7 +2404,7 @@ async function buildFloorSnapshot() {
     .slice(0, 6);
   const codes = [...new Set([...raw, ...fgc])];
 
-  const [itemRows, rules, sle, stations, cards, doneCards, routings] = await Promise.all([
+  const [itemRows, rules, sle, doneCards, routings] = await Promise.all([
     codes.length
       ? getList('Item', { fields: ['name', 'item_name', 'stock_uom'], filters: [['name', 'in', codes]], limit: 0 })
       : [],
@@ -2371,18 +2423,9 @@ async function buildFloorSnapshot() {
           limit: Math.max(60, codes.length * 8),
         })
       : [],
-    getList('Workstation', { fields: ['name', 'production_capacity', 'status'], limit: 0 }).catch(() =>
-      getList('Workstation', { fields: ['name', 'production_capacity'], limit: 0 })
-    ),
-    getList('Job Card', {
-      fields: ['name', 'workstation', 'status', 'for_quantity', 'total_completed_qty', 'work_order', 'operation'],
-      filters: [['status', 'in', ['Open', 'Work In Progress', 'Material Transferred']], ['docstatus', '<', 2]],
-      orderBy: 'creation asc',
-      limit: 0,
-    }),
     getList('Job Card', {
       fields: ['workstation', 'total_completed_qty'],
-      filters: [['status', '=', 'Completed'], ['modified', '>=', isoToday()]],
+      filters: [['status', '=', 'Completed'], ['modified', '>=', isoToday()], ...(company ? [['company', '=', company]] : [])],
       limit: 0,
     }),
     getList('Routing', { fields: ['name'], orderBy: 'modified desc', limit: 1 }).catch(() => []),
@@ -2531,7 +2574,7 @@ async function buildFloorSnapshot() {
       log,
       inbound,
       outbound,
-      debug: { stores, wip, fg, bin_rows: Object.keys(byItem).length, items_found: items.length },
+      debug: { company, source, stores, wip, fg, bin_rows: Object.keys(byItem).length, items_found: items.length },
     },
   });
 }
