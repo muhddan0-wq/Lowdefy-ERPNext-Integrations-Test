@@ -111,7 +111,7 @@ The older Lowdefy "ERP Copilot" app (port 3010) is **not part of this demo**. It
 
 Your colleague's `dsh_bridge` app (msf4-0/erpnext-v16-integrations-demo PR #15) is installed on the sandbox.
 
-1. In ERPNext, click your avatar, then **Session Defaults**, and set **Company = Voltra Power Tools Sdn Bhd**. The assistant works on the active company, and Administrator's default is SHRDC.
+1. Leave the company as **SHRDC** (the ERPNext default). Do not switch it to Voltra. The assistant works on the active company, so stock answers and draft orders are for SHRDC.
 2. Open http://localhost:8000/app/dsh-assistant.
 3. Prompts that work today:
    - `show inventory` (or `stock levels`): a live stock table card for the active company.
