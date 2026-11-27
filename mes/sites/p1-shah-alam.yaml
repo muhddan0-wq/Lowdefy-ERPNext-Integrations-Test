@@ -1,6 +1,6 @@
 code: P1
 name: Shah Alam Plant
-brand: VOLTRA
+brand: SHRDC
 skip_item_tracking_labels: true
 
 # Values the MES server scripts read (rendered into _prelude.py at install time).

@@ -31,7 +31,7 @@ function render() {
   $("#app").innerHTML =
     navBar("Work Orders") +
     '<div class="row" style="justify-content:space-between"><h2>Work Orders <span class="spin"></span></h2>' +
-    '<span class="muted small">As of ' + esc(fmtDT(d.as_of)) + " · company __COMPANY__</span></div>" +
+    '<span class="muted small">As of ' + esc(fmtDT(d.as_of)) + " · company __BRAND__</span></div>" +
     '<div class="kpis">' +
     kpiTile("Not Started", "Not Started", k.not_started, "k-grey") +
     kpiTile("In Process", "In Process", k.in_process, "k-amber") +

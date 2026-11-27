@@ -108,6 +108,7 @@ M["SF"] = {
     "OPEN_ISSUE": ["Open", "Acknowledged", "In Progress"],
     "NOTIFY_ROLES": ["Maintenance Manager", "Maintenance User", "Manufacturing Manager"],
     "ENFORCE_FINISH_GATE": True,
+    "EMPLOYEE_COMPANIES": ["SHRDC"],
 }
 
 
@@ -145,7 +146,8 @@ def mes_find_employee(M, code):
     if not e:
         hit = frappe.get_all("Employee", filters={"attendance_device_id": code}, pluck="name", limit_page_length=2)
         if not hit:
-            hit = frappe.get_all("Employee", filters={"employee_name": code, "company": M["COMPANY"]}, pluck="name", limit_page_length=2)
+            hit = frappe.get_all("Employee", filters={"employee_name": code, "company": ["in", [M["COMPANY"]] + M["SF"]["EMPLOYEE_COMPANIES"]]},
+                                 pluck="name", limit_page_length=2)
         if len(hit) == 1:
             e = frappe.db.get_value("Employee", hit[0], fields, as_dict=True)
     return e
@@ -163,8 +165,8 @@ def mes_employee(M, required=True):
         frappe.throw("ID badge %s is not an employee in ERPNext" % (code,))
     if e.status != "Active":
         frappe.throw("Employee %s %s is %s and cannot work on the shopfloor" % (e.name, e.employee_name, e.status))
-    if e.company != M["COMPANY"]:
-        frappe.throw("Employee %s %s does not belong to %s" % (e.name, e.employee_name, M["COMPANY"]))
+    if e.company != M["COMPANY"] and e.company not in M["SF"]["EMPLOYEE_COMPANIES"]:
+        frappe.throw("Employee %s %s does not belong to %s" % (e.name, e.employee_name, ", ".join([M["COMPANY"]] + M["SF"]["EMPLOYEE_COMPANIES"])))
     return {"id": e.name, "name": e.employee_name, "designation": e.designation, "department": e.department, "image": e.image}
 
 

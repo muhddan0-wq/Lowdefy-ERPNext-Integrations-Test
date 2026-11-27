@@ -67,7 +67,7 @@ function pareto(rows, unit) {
 
 function render() {
   const d = D.data;
-  if (!d) { $("#app").innerHTML = '<div class="pd-head"><div class="logo"><i>&#9670;</i>VOLTRA</div><div class="t">Plant dashboard</div></div><div style="color:#fff;padding:20px">Loading&hellip;</div>'; return; }
+  if (!d) { $("#app").innerHTML = '<div class="pd-head"><div class="logo"><i>&#9670;</i>__BRAND__</div><div class="t">Plant dashboard</div></div><div style="color:#fff;padding:20px">Loading&hellip;</div>'; return; }
   const t = d.totals;
   const plantState = t.machines_down ? "bad" : d.stations.some((s) => s.state === "warn") ? "warn" : "ok";
   const winTxt = D.days === 1 ? "today" : "last " + D.days + " days";
@@ -102,7 +102,7 @@ async function load() {
     D.data = await api("mes_sf_dashboard", { days: D.days });
   } catch (e) {
     toast(e.message, "err");
-    if (!D.data) { $("#app").innerHTML = '<div class="pd-head"><div class="logo"><i>&#9670;</i>VOLTRA</div><div class="t">Plant dashboard</div></div><div style="color:#fff;padding:20px;font-size:18px">' + esc(e.message) + "</div>"; return; }
+    if (!D.data) { $("#app").innerHTML = '<div class="pd-head"><div class="logo"><i>&#9670;</i>__BRAND__</div><div class="t">Plant dashboard</div></div><div style="color:#fff;padding:20px;font-size:18px">' + esc(e.message) + "</div>"; return; }
   }
   render();
 }

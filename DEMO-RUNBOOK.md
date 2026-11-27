@@ -1,6 +1,8 @@
 # Demo runbook: ERPNext + MES in a box (27 Nov 2026)
 
-Clean build prepared on the morning of 27 Nov 2026. The demo company is **Voltra Power Tools Sdn Bhd**, plant **P1 Shah Alam**.
+Clean build prepared on the morning of 27 Nov 2026. The MES screens show **SHRDC**, plant **P1 Shah Alam**. ERPNext's default company is **SHRDC**; leave it that way.
+
+Behind the scenes the MES orders, stock and BOMs are still filed under the ERPNext company *Voltra Power Tools Sdn Bhd* (the plant company in `mes/sites/p1-shah-alam.yaml`). Only the ERPNext desk shows that name, on work orders and stock entries. The station operators (HR-EMP-00009, 00010 and 00013) are SHRDC employees, and the stations accept both SHRDC and Voltra badges.
 
 ## 1. What the clean build contains
 
@@ -70,7 +72,7 @@ The older Lowdefy "ERP Copilot" app (port 3010) is **not part of this demo**. It
 ### C. The shopfloor station (10 min): Go-Kart order MFG-WO-2026-00223 (showcase)
 
 1. **Work Orders**, click **MFG-WO-2026-00223 GO-KART**. The app jumps to the Shopfloor at **P1-FAL-02 Final Assembly line 2**.
-2. **Badge sign-in:** scan `HR-EMP-00010` (Priya Devi).
+2. **Badge sign-in:** scan `HR-EMP-00010` (Priya Devi, SHRDC employee).
 3. **Issue materials:** scan every part on the go-kart sheet:
    - 3 frames (FRM-001-0075 to 0077) and 3 seats (SEAT-001-0007 to 0009). These are ERPNext serial numbers.
    - 3 steering wheels (00000850 to 00000852) and 12 wheels (00000873 to 00000884).

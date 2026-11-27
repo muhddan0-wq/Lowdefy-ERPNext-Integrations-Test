@@ -70,7 +70,7 @@ function head() {
   let title = "Choose your station";
   if (S.screen === "badge") title = "Scan your ID badge";
   else if (S.screen !== "station") title = S.d ? S.d.work_order.item_name : (ws ? noPrefix(ws.workstation_type) : "Shopfloor");
-  return '<header class="tl-head"><div class="logo"><i>&#9670;</i>VOLTRA</div><div class="title">' + esc(title) + "</div>" +
+  return '<header class="tl-head"><div class="logo"><i>&#9670;</i>__BRAND__</div><div class="title">' + esc(title) + "</div>" +
     (ws ? '<button class="hbtn andon" data-act="andon"><b>!</b>Andon</button>' : "") +
     (ws ? '<button class="hbtn" data-act="restart"><b>&#8635;</b>Restart</button>' : "") +
     '<button class="hbtn" data-act="menu"><b>&#9776;</b>Menu</button>' +
