@@ -409,4 +409,9 @@ for the next phase with the same instructions.
 - **Final report**: `demo-readiness/FINAL-REPORT.md`. Verdict **READY WITH CAVEATS**: decide on the Late orders, open Appsmith
   and Metabase once in a signed-in browser, and never recreate bench. Publishing it as a page was blocked by the
   permission classifier, so it exists as a file only.
-- **Push**: see below. Nothing is force-pushed.
+- **Push** (user said yes in chat; normal push, nothing forced):
+  - erpnext-copilot \`demo\` → \`muhddan0-wq/Lowdefy-ERPNext-Integrations-Test\` \`demo\` (6838ed4..6dfb294, plus this notes commit).
+  - Stack repo \`demo\` → new branch \`msf4-0/erpnext-v16-integrations-demo\` \`demo\` (52a5ec7..65e9675 on main f2d3fa5), tracking set.
+    PR link: https://github.com/msf4-0/erpnext-v16-integrations-demo/pull/new/demo (no PR opened).
+- **Run complete.** Next decisions for the user: a clean build with \`DEMO_START\` on the demo morning (fixes "Late"), and whether
+  to open a PR from \`demo\` into \`main\` in either repo.
