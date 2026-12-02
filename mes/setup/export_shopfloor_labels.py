@@ -166,7 +166,8 @@ for o in orders:
             pool[r["item_code"]] = pool[r["item_code"]][len(take):]
             for u in sorted(take, key=lambda u: u["name"]):
                 f = "units/%s/%s.png" % (u["item_code"], u["name"])
-                rows.append(dict(base, tracking_id=u["name"], barcode=u["barcode"], qty=1, label_file=f, note=u["serial_no"]))
+                rows.append(dict(base, tracking_id=u["name"], barcode=u["barcode"], qty=1, label_file=f,
+                                 note=u["serial_no"] if u.get("kind") == "serial" else "serial number = barcode; ERPNext looks up item and warehouse"))
                 unit_labels.append((o["name"], u, f))
             if len(take) < need:
                 rows.append(dict(base, qty=need - len(take), note="SHORT: not enough free units or serial numbers in %s" % STORES))
@@ -210,13 +211,13 @@ by_item = {}
 for _, u, f in unit_labels:
     by_item.setdefault(u["item_code"], []).append((u, f))
 sheet(OUT / "unit-labels.html", "Unit labels suggested for the work orders (%d)" % len(unit_labels), [(
-    item, "".join(label_html(f, [u["barcode"], u["name"], items[item]["item_name"], u["serial_no"]]) for u, f in sorted(v, key=lambda x: x[0]["name"])))
+    item, "".join(label_html(f, [u["barcode"], item, items[item]["item_name"]]) for u, f in sorted(v, key=lambda x: x[0]["name"])))
     for item, v in sorted(by_item.items())])
 for o, rows in per_order:
     table = "<table><tr><th>Item</th><th>How to scan</th><th>Batch / unit</th><th>Barcode</th><th>Qty</th></tr>%s</table>" % "".join(
         "<tr><td>%s %s</td><td>%s</td><td>%s</td><td>%s</td><td>%s %s</td></tr>" % tuple(html.escape(str(x)) for x in (
             r["item_code"], r["item_name"], r["scan_mode"], r["batch_no"] or r["tracking_id"], r["barcode"], r["qty"], r["uom"])) for r in rows)
-    labels = "".join(label_html(r["label_file"], [r["barcode"], r["tracking_id"] or r["batch_no"] or r["item_code"], r["item_name"],
+    labels = "".join(label_html(r["label_file"], [r["barcode"], r["item_code"], r["item_name"],
                                                   "Qty %s %s" % (r["qty"], r["uom"])]) for r in rows if r["label_file"])
     sheet(OUT / "work-orders" / ("%s_%s.html" % (o["name"], o["production_item"])),
           "%s: %s x %s %s" % (o["name"], o["qty"], o["production_item"], o["item_name"]),
