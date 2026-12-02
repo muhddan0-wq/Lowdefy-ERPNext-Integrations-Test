@@ -12,22 +12,6 @@ const ANDON = [
   { status: "Stalled", label: "Stalled", icon: "&#10074;&#10074;", cls: "a2", types: ["Machine Stalled", "Mechanical Failure", "Electrical Failure", "Other"] },
   { status: "Completely Down", label: "Down", icon: "&#9940;", cls: "a3", types: ["Machine Breakdown", "Electrical Failure", "Mechanical Failure", "Safety Concern", "Other"] },
 ];
-const STEP_RULES = [
-  [/grease|lubric|oil|varnish|resin|paste|adhesive|glue/i, "Apply", "Apply an even layer of {name}. Wipe off any excess.", 6],
-  [/housing|casing|case|shell|frame|base|body|enclosure/i, "Place", "Place the {name} in the fixture, {em:opening facing up}.", 0],
-  [/stator|armature|rotor|motor|core/i, "Insert", "Insert the {name} into the assembly. {em:Align the tabs} so it seats flush.", 2],
-  [/bearing|bushing|sleeve/i, "Press-fit", "Press-fit the {name} until it sits {em:flush} with the seat.", 2],
-  [/brush|spring|pin|key/i, "Insert", "Insert the {name} into its holder. Check it moves freely.", 3],
-  [/gear|pinion|spindle|shaft|clutch|hammer|piston|mechanism/i, "Fit", "Fit the {name}. {em:Check the teeth mesh} before closing.", 3],
-  [/switch|pcb|board|controller|module|trigger/i, "Install", "Install the {name} and press until it clicks.", 4],
-  [/enamel|magnet wire|copper wire|winding wire|coil/i, "Wind", "Wind the {name} onto the core. {em:Keep the turns tight} and even.", 3],
-  [/insulation|paper|tape|film|wedge/i, "Insert", "Insert the {name} into the slots before winding.", 1],
-  [/cable|wire|cord|harness|lead|plug|strain/i, "Connect", "Connect the {name}. Route it {em:clear of moving parts}.", 4],
-  [/chuck|blade|guard|handle|cover|cap|grip|endbell|end bell/i, "Attach", "Attach the {name} to the assembly.", 5],
-  [/screw|bolt|nut|fastener|rivet|washer|clip/i, "Secure with", "Secure the assembly with {qty} {name}. {em:Torque evenly}.", 7],
-  [/label|sticker|nameplate|manual|box|carton|bag|foam|insert/i, "Pack with", "Add the {name}.", 8],
-];
-
 const S = {
   me: null, stations: [], jobs: [], issues: [], ws: "", metrics: null,
   screen: "station", prev: "orders", sel: "", d: null, search: "", step: 0, flash: null, flashTimer: null,
@@ -40,7 +24,11 @@ function sfApi(method, args) {
 }
 
 function batchTodo(d) {
-  return (d.materials || []).filter((m) => m.mode === "batch" && m.status !== "Verified");
+  return (d.materials || []).filter((m) => preIssue(m) && m.status !== "Verified");
+}
+
+function preIssue(m) {
+  return m.mode === "batch" || !!m.serial;
 }
 
 function issueState(d) {
@@ -188,7 +176,7 @@ function orderActions() {
     : is.done ? '<button class="tl-act done" data-goto="issue"><i>&#10003;</i><div><b>Materials issued</b><span>' + esc(is.entry) +
       (sm.outstanding ? " · " + sm.outstanding + " to scan at Build" : " · all materials scanned") + "</span></div></button>"
     : '<button class="tl-act" data-goto="issue"><i>1</i><div><b>Issue materials</b><span>' +
-      (batchTodo(d).length ? "Scan " + batchTodo(d).length + " batch label" + (batchTodo(d).length === 1 ? "" : "s") + ", then issue" : "Batches scanned · tap to issue") + "</span></div></button>";
+      (batchTodo(d).length ? "Scan " + batchTodo(d).length + " label" + (batchTodo(d).length === 1 ? "" : "s") + ", then issue" : "Labels scanned · tap to issue") + "</span></div></button>";
   const blocking = (d.start_blocking || []).filter((r) => !/not been issued/.test(r));
   const step2 = running ? '<button class="tl-act go" data-act="to-assembly"><i>&#9654;</i><div><b>Building</b><span>Continue on the build page</span></div></button>'
     : '<button class="tl-act go" data-act="start"' + (d.actions.start ? "" : " disabled") + '><i>2</i><div><b>Build</b><span>' +
@@ -208,27 +196,27 @@ function screenBadge() {
 
 function screenIssue() {
   const d = S.d, is = issueState(d), w = d.work_order;
-  const batch = d.materials.filter((m) => m.mode === "batch"), later = d.materials.filter((m) => m.mode !== "batch");
+  const batch = d.materials.filter(preIssue), later = d.materials.filter((m) => !preIssue(m));
   const todo = batchTodo(d), ok = !todo.length;
   const bDone = batch.length - todo.length;
-  const left = '<section class="tl-card tl-items" style="max-height:none"><h2>1 · Scan the batch labels<small>' + bDone + " of " + batch.length + " scanned</small></h2>" +
-    scanBar("Scan batch label", true) +
-    '<div class="tl-item-list">' + (batch.length ? batch.map(itemRow).join("") : '<div class="tl-muted" style="padding:14px">This order has no batch-tracked materials.</div>') + "</div>" +
+  const left = '<section class="tl-card tl-items" style="max-height:none"><h2>1 · Scan batch labels and serial numbers<small>' + bDone + " of " + batch.length + " scanned</small></h2>" +
+    scanBar("Scan batch label or serial number", true) +
+    '<div class="tl-item-list">' + (batch.length ? batch.map(itemRow).join("") : '<div class="tl-muted" style="padding:14px">This order has no batch-tracked or serial-numbered materials.</div>') + "</div>" +
     (later.length ? '<h2 style="margin-top:18px">Scanned later at Build<small>' + later.filter((m) => m.status === "Verified").length + " of " + later.length + " done</small></h2>" +
-      '<div class="tl-muted" style="margin:-4px 0 8px">Per-unit sub-assemblies and plain items. Scan them on the Build page before counting finished units.</div>' +
+      '<div class="tl-muted" style="margin:-4px 0 8px">Per-unit parts without an ERPNext serial and plain items. Scan them on the Build page before counting finished units.</div>' +
       '<div class="tl-item-list" style="opacity:.75">' + later.map(itemRow).join("") + "</div>" : "") + "</section>";
   let act;
   if (!is.needed) act = '<div class="tl-banner ok"><b>&#10003;</b><span>This order consumes materials directly. No issue is needed.</span></div>';
   else if (is.done) act = '<div class="tl-banner ok"><b>&#10003;</b><span>Materials issued in ERPNext: <b>' + esc(is.entry) + "</b></span></div>";
   else act = '<button class="tl-btn big green" style="width:100%" data-act="issue"' + (ok && !S.busyIssue ? "" : " disabled") + ">&#10004; 2 · Issue materials for " + qtyFmt(is.left) + " units</button>" +
-    '<div class="tl-muted" style="margin-top:8px">' + (ok ? "Batch labels scanned. Issuing moves this order's materials from stores to the line in ERPNext, taking exactly the scanned batches." :
-      "Scan the " + todo.length + " batch label" + (todo.length === 1 ? "" : "s") + " still open in the list first.") + "</div>";
+    '<div class="tl-muted" style="margin-top:8px">' + (ok ? "Labels scanned. Issuing moves this order's materials from stores to the line in ERPNext, taking exactly the scanned batches and serial numbers." :
+      "Scan the " + todo.length + " label" + (todo.length === 1 ? "" : "s") + " still open in the list first.") + "</div>";
   const running = d.job.status === "Running";
   const next = is.started || !is.needed ? '<button class="tl-btn big primary" style="width:100%;margin-top:14px" data-act="' + (running ? "to-assembly" : "start") + '"' +
     (running || d.actions.start ? "" : " disabled") + ">&#9654; 3 · " + (running ? "Continue building" : "Start building") + "</button>" : "";
   const right = '<section class="tl-card tl-issue-side" style="display:grid;gap:14px;align-content:start"><div class="tl-making">' + img(w.image, w.item_name) +
     '<div><span class="tl-muted">Issuing for</span><b>' + esc(w.item_name) + "</b><span>" + esc(w.name) + " · " + qtyFmt(w.qty) + " units</span></div></div>" +
-    '<div class="tl-counter"><div class="h">Batch labels scanned</div><div class="v">' + bDone + '</div><div class="r"><b>' + batch.length + "</b>Required</div></div>" +
+    '<div class="tl-counter"><div class="h">Labels scanned</div><div class="v">' + bDone + '</div><div class="r"><b>' + batch.length + "</b>Required</div></div>" +
     '<div class="tl-muted">Scanning as <b style="color:#1b2430">' + esc(S.emp ? S.emp.name : "") + "</b></div>" + act + next + "</section>";
   return '<main class="tl-main" style="grid-template-columns:1.4fr minmax(300px,1fr)">' + left + right + "</main>" +
     '<button class="tl-back" data-act="to-orders">&larr; Orders</button>';
@@ -303,16 +291,23 @@ function itemRow(m) {
 
 // ---------- build steps ----------
 function buildSteps() {
-  const d = S.d, qtyJob = d.job.qty || d.work_order.qty || 1;
-  const steps = d.materials.map((m, i) => {
-    const rule = STEP_RULES.find((r) => r[0].test(m.item_name + " " + m.item_code)) || [null, "Attach", "Attach the {name} to the assembly.", 5];
-    const per = m.per_unit || (m.required_qty / qtyJob);
-    const perTxt = qtyFmt(Math.round(per * 1000) / 1000) + " " + (m.uom || "");
-    const shortName = m.item_name.replace(/\s*\(.*?\)\s*/g, " ").trim();
-    const hint = rule[2].replace("{name}", shortName).replace("{qty}", perTxt).replace(/\{em:([^}]+)\}/g, "<em>$1</em>");
-    return { order: rule[3] * 100 + i, verb: rule[1], name: shortName, title: rule[1] + " " + shortName, hint: hint, per: perTxt, image: m.image, code: m.item_code };
-  }).sort((a, b) => a.order - b.order);
-  steps.push({ verb: "Inspect", title: "Inspect and test the unit", name: d.work_order.item_name, hint: "Check the finished <em>" + esc(d.work_order.item_name) + "</em> runs and looks right. Log a defect if anything is wrong.", per: "", image: d.work_order.image, code: d.work_order.item_code, last: true });
+  const d = S.d, qtyJob = d.job.qty || d.work_order.qty || 1, wf = d.workflow || {};
+  const perOf = (qty, uom) => qtyFmt(Math.round(qty * 1000) / 1000) + " " + (uom || "");
+  const inspect = { title: "Inspect and test the unit", hint: "Check the finished <em>" + esc(d.work_order.item_name) + "</em> runs and looks right. Log a defect if anything is wrong.", per: "", instructions: [], image: d.work_order.image, code: d.work_order.item_code, last: true };
+  if (wf.status === "approved" && (wf.steps || []).length) {
+    const steps = wf.steps.map((x) => ({ title: x.step_name || x.item_name || "Step " + x.step_no, hint: esc(x.description || ""),
+      per: x.required_qty ? perOf(x.required_qty / qtyJob, x.uom) : "", instructions: (x.instructions || []).concat(x.checklist || []),
+      image: x.image, code: x.item_code || d.work_order.item_code }));
+    steps.push(inspect);
+    return steps;
+  }
+  const wi = d.job.work_instructions || [];
+  const steps = wi.length ? [{ title: d.job.operation, hint: "Work instructions for this operation, from ERPNext.", per: "", instructions: wi, image: d.work_order.image, code: d.work_order.item_code }] : [];
+  d.materials.forEach((m) => {
+    const name = m.item_name.replace(/\s*\(.*?\)\s*/g, " ").trim();
+    steps.push({ title: name, hint: "Scan and fit the <em>" + esc(name) + "</em>.", per: perOf(m.per_unit || (m.required_qty / qtyJob), m.uom), instructions: [], image: m.image, code: m.item_code });
+  });
+  steps.push(inspect);
   return steps;
 }
 
@@ -336,7 +331,8 @@ function screenAssembly() {
       : "Scan one more set of parts on the left (one of each material) to count the next unit.") + "</span></div>";
   if (!running) center += '<div class="tl-banner warn" style="margin-bottom:12px"><b>&#10074;&#10074;</b><span style="flex:1">Production is not running on this order.</span><button class="tl-btn green" data-act="resume">&#9654; Start / resume</button></div>';
   center += '<h1 class="tl-step-title">Step ' + (S.step + 1) + ": " + esc(st.title) + "</h1>" +
-    '<p class="tl-step-hint">' + st.hint + (st.per ? ' <span class="tl-muted">· uses ' + esc(st.per) + " per unit</span>" : "") + "</p>" +
+    '<p class="tl-step-hint">' + st.hint + (st.per ? ' <span class="tl-muted">· uses ' + esc(st.per) + " per unit</span>" : "") + "</p>" 
+    (st.instructions.length ? '<ol class="tl-step-instr">' + st.instructions.map((x) => "<li>" + esc(x) + "</li>").join("") + "</ol>" : "") +
     '<div class="tl-step-img">' + (st.image ? '<img src="' + esc(fileUrl(st.image)) + '" alt="">' : '<div class="tl-ph" style="width:100%;height:100%">No photo for ' + esc(st.code) + "</div>") + "</div>" +
     '<div class="tl-seq-h">Work sequence<small>Tap a step to open it</small></div><div class="tl-seq">' + steps.map((x, i) =>
       '<button data-step="' + i + '" class="' + (i === S.step ? "on" : i < S.step ? "done" : "") + '"><span class="n">' + (i < S.step ? "&#10003;" : i + 1) + '</span><span class="t">' + esc(x.title) + "</span>" +
@@ -748,7 +744,7 @@ async function issueMaterials() {
     const r = await sfApi("mes_sf_issue", { job_card: S.sel });
     if (r.ok && r.stock_entry) { beep(true); flash(true, "\u2714 Materials issued", r.stock_entry + " submitted in ERPNext" + ((r.batches || []).length ? " \u00b7 batches " + r.batches.map((b) => b.batch_no + " \u00d7" + qtyFmt(b.qty)).join(", ") : "")); }
     else if (r.ok) { flash(true, "\u2714 Nothing to issue", r.message || ""); }
-    else if ((r.scans_needed || []).length) { beep(false); flash(false, "\u2718 Scan the batch labels first", r.scans_needed.slice(0, 3).join(" \u00b7 ")); }
+    else if ((r.scans_needed || []).length) { beep(false); flash(false, "\u2718 Scan these labels first", r.scans_needed.slice(0, 3).join(" \u00b7 ")); }
     else if ((r.batch_scans_needed || []).length) { beep(false); flash(false, "\u2718 Scan batch labels first", r.batch_scans_needed.slice(0, 3).join(" \u00b7 ")); }
     else { beep(false); flash(false, "\u2718 Not enough stock", (r.shortages || []).slice(0, 3).join(" · ")); }
     await loadJob(S.sel);

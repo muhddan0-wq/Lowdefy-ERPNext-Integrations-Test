@@ -5,7 +5,7 @@ if not name or not frappe.db.exists("Work Order", name):
     frappe.throw("Work order %s not found" % (name,))
 wo = frappe.get_doc("Work Order", name)
 if wo.company != M["COMPANY"]:
-    frappe.throw("Work order %s does not belong to %s" % (name, M["COMPANY"],), frappe.PermissionError)
+    frappe.throw("Work order %s is not on %s" % (name, M["PLANT_FLOOR"],), frappe.PermissionError)
 now = frappe.utils.now_datetime()
 ops = []
 for op in wo.operations:

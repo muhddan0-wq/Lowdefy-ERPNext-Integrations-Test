@@ -34,7 +34,7 @@ def call(path, data=None):
 
 
 fields = urllib.parse.quote(json.dumps(["name", "employee_name", "attendance_device_id"]))
-filters = urllib.parse.quote(json.dumps([["company", "=", CFG["company"]["name"]], ["status", "=", "Active"]]))
+filters = urllib.parse.quote(json.dumps([["company", "in", [CFG["company"]["name"], "SHRDC"]], ["status", "=", "Active"]]))
 emps = json.loads(pathlib.Path(sys.argv[2]).read_text()) if len(sys.argv) > 2 else json.loads(call("/api/resource/Employee?fields=%s&filters=%s&limit_page_length=500&order_by=name%%20asc" % (fields, filters)))["data"]
 operators = {v: k for k, v in (CFG.get("operators") or {}).items()}
 rows, labels = [], []

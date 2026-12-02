@@ -9,7 +9,7 @@ if not name or not frappe.db.exists("Work Order", name):
     frappe.throw("Work order %s not found" % (name,))
 wo = frappe.get_doc("Work Order", name)
 if wo.company != M["COMPANY"]:
-    frappe.throw("Work order %s does not belong to %s" % (name, M["COMPANY"],), frappe.PermissionError)
+    frappe.throw("Work order %s is not on %s" % (name, M["PLANT_FLOOR"],), frappe.PermissionError)
 if wo.docstatus != 1:
     frappe.throw("Work order %s is not submitted" % (name,))
 result = {"work_order": name, "action": action, "before": wo.status}
@@ -62,6 +62,7 @@ elif action in ("issue", "finish"):
                 row.batch_no = out_batch
                 row.use_serial_batch_fields = 1
                 row.serial_and_batch_bundle = None
+    result["consumed_units"] = M["attach_units"](M, name, se) if action == "finish" else []
     se.insert()
     se.submit()
     if out_batch:

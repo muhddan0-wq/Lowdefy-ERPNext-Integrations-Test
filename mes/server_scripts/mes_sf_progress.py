@@ -12,7 +12,7 @@ frappe.db.rollback()
 frappe.db.sql("select name from `tabJob Card` where name=%s for update", name)
 jc = frappe.get_doc("Job Card", name)
 if jc.company != M["COMPANY"]:
-    frappe.throw("Job card %s does not belong to %s" % (name, M["COMPANY"]), frappe.PermissionError)
+    frappe.throw("Job card %s is not on %s" % (name, M["PLANT_FLOOR"]), frappe.PermissionError)
 if jc.docstatus != 0 or jc.status == "Completed":
     frappe.throw("Job card %s is already completed" % (name,))
 wo = frappe.get_doc("Work Order", jc.work_order)

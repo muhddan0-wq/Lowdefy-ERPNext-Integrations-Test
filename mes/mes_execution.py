@@ -74,7 +74,7 @@ def operators(S, company):
     female = {"Nurul Izzah", "Siti Aisyah", "Farah Nadia", "Tan Mei Ling", "Priya Devi"}
     out = {}
     for ws, full in S["operators"].items():
-        existing = frappe.db.get_value("Employee", {"employee_name": full, "company": company}, "name")
+        existing = frappe.db.get_value("Employee", {"employee_name": full, "status": "Active"}, "name")
         if not existing:
             first, _, last = full.partition(" ")
             doc = frappe.get_doc({

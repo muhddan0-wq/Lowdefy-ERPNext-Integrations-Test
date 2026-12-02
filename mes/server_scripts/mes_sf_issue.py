@@ -14,7 +14,7 @@ if not name or not frappe.db.exists("Job Card", name):
     frappe.throw("Job card %s not found" % (name,))
 jc = frappe.get_doc("Job Card", name)
 if jc.company != M["COMPANY"]:
-    frappe.throw("Job card %s does not belong to %s" % (name, M["COMPANY"]), frappe.PermissionError)
+    frappe.throw("Job card %s is not on %s" % (name, M["PLANT_FLOOR"]), frappe.PermissionError)
 frappe.db.rollback()
 frappe.db.sql("select name from `tabWork Order` where name=%s for update", jc.work_order)
 wo = frappe.get_doc("Work Order", jc.work_order)
@@ -34,14 +34,14 @@ else:
         have = frappe.db.get_value("Bin", {"item_code": r.item_code, "warehouse": wh}, "actual_qty") or 0
         if need > 0 and have + 1e-9 < need:
             short.append("%s %s: need %s, %s in %s" % (r.item_code, r.item_name, frappe.utils.flt(need, 3), frappe.utils.flt(have, 3), wh))
-    pending = [m for m in M["materials"](M, wo) if m["mode"] == "batch" and m["status"] != "Verified"]
+    pending = [m for m in M["materials"](M, wo) if (m["mode"] == "batch" or m["serial"]) and m["status"] != "Verified"]
     if short:
         result["ok"] = False
         result["shortages"] = short
     elif pending:
         result["ok"] = False
         result["scans_needed"] = ["%s %s: %s" % (m["item_code"], m["item_name"], m["status"]) for m in pending]
-        result["message"] = "Scan the batch label of every batch-tracked material before issuing, so ERPNext moves exactly those batches"
+        result["message"] = "Scan the batch label or serial number of every batch- or serial-tracked material before issuing, so ERPNext moves exactly those"
     else:
         purpose = "Material Transfer for Manufacture"
         se = frappe.get_doc(frappe.call(WO_API + "make_stock_entry", work_order_id=wo.name, purpose=purpose, qty=qty))
@@ -74,6 +74,7 @@ else:
                         row.use_serial_batch_fields = 1
                         row.serial_and_batch_bundle = None
                         result["serials"] = result["serials"] + sns[:need]
+            result["units"] = M["attach_units"](M, wo.name, se)
             se.remarks = "Issued at the shopfloor by %s %s (%s)" % (emp["id"], emp["name"], who["user"])
             se.insert()
             se.submit()

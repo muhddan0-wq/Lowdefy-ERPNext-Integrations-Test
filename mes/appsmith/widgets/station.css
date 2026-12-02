@@ -257,3 +257,4 @@ body.tl .modal .btn.primary { background: var(--navy); color: #fff; border-color
 .tl-steps button { background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 0; cursor: pointer; font-family: inherit; }
 .tl-steps button:disabled { opacity: .45; cursor: default; }
 .tl-steps button:not(:disabled):hover { color: var(--navy); }
+.tl-step-instr { margin: 0 0 12px; padding-left: 22px; font-size: 16px; color: #2a3340; display: grid; gap: 4px; }

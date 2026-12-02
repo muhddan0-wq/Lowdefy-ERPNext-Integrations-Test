@@ -166,7 +166,7 @@ def mes_employee(M, required=True):
     if e.status != "Active":
         frappe.throw("Employee %s %s is %s and cannot work on the shopfloor" % (e.name, e.employee_name, e.status))
     if e.company != M["COMPANY"] and e.company not in M["SF"]["EMPLOYEE_COMPANIES"]:
-        frappe.throw("Employee %s %s does not belong to %s" % (e.name, e.employee_name, ", ".join([M["COMPANY"]] + M["SF"]["EMPLOYEE_COMPANIES"])))
+        frappe.throw("Employee %s %s does not work on %s" % (e.name, e.employee_name, M["PLANT_FLOOR"]))
     return {"id": e.name, "name": e.employee_name, "designation": e.designation, "department": e.department, "image": e.image}
 
 
@@ -211,15 +211,25 @@ def mes_resolve_scan(M, value):
             if params.get(key):
                 v = params[key]
                 break
+    unit_fields = ["name", "item_code", "serial_no"]
     if M["has_units"](M):
-        t = frappe.db.get_value(M["SF"]["UNIT_DOCTYPE"], {"name": v}, ["name", "item_code", "serial_no"], as_dict=True) \
-            or frappe.db.get_value(M["SF"]["UNIT_DOCTYPE"], {"barcode": v}, ["name", "item_code", "serial_no"], as_dict=True) \
-            or frappe.db.get_value(M["SF"]["UNIT_DOCTYPE"], {"serial_no": v}, ["name", "item_code", "serial_no"], as_dict=True)
+        t = frappe.db.get_value(M["SF"]["UNIT_DOCTYPE"], {"barcode": v}, unit_fields, as_dict=True) \
+            or frappe.db.get_value(M["SF"]["UNIT_DOCTYPE"], {"serial_no": v}, unit_fields, as_dict=True)
         if t:
             return {"item_code": t.item_code, "unit_id": t.name, "serial_no": t.serial_no or "", "batch_no": "", "kind": "tracked unit", "value": v}
     s = frappe.db.get_value("Serial No", v, ["name", "item_code"], as_dict=True)
+    if s and frappe.db.get_value("Item", s.item_code, "has_serial_no"):
+        return {"item_code": s.item_code, "unit_id": s.name, "serial_no": s.name, "batch_no": "", "kind": "serial number", "value": v}
+    if M["has_units"](M):
+        t = frappe.db.get_value(M["SF"]["UNIT_DOCTYPE"], {"name": v}, unit_fields, as_dict=True)
+        if t:
+            return {"item_code": t.item_code, "unit_id": t.name, "serial_no": t.serial_no or "", "batch_no": "", "kind": "tracked unit", "value": v}
     if s:
         return {"item_code": s.item_code, "unit_id": s.name, "serial_no": s.name, "batch_no": "", "kind": "serial number", "value": v}
+    if M["has_units"](M) and len(v) == 8 and v.isdigit() and v.startswith("000"):
+        old = frappe.get_all(M["SF"]["UNIT_DOCTYPE"], filters={"serial_no": ["like", "%-" + v[3:]]}, fields=unit_fields, limit_page_length=2)
+        if len(old) == 1:
+            return {"item_code": old[0].item_code, "unit_id": old[0].name, "serial_no": old[0].serial_no or "", "batch_no": "", "kind": "tracked unit", "value": v}
     bt = frappe.db.get_value("Batch", v, ["name", "item"], as_dict=True)
     if bt:
         return {"item_code": bt.item, "unit_id": "", "serial_no": "", "batch_no": bt.name, "kind": "batch", "value": v}
@@ -256,7 +266,7 @@ def mes_batch_state(M, batch_no, warehouses, work_order):
 def mes_new_batch_id(M, item_code):
     if M["has_units"](M):
         try:
-            n = frappe.call("item_tracking.item_tracking.doctype.tracked_item.tracked_item.reserve_number")
+            n = frappe.call("item_tracking.item_tracking.doctype.tracked_item.tracked_item.reserve_batch_number")
         except Exception:
             n = None
         if n and not frappe.db.exists("Batch", n):
@@ -359,6 +369,49 @@ def mes_unit_state(M, res):
     return {"warehouse": sn.warehouse, "status": sn.status, "usable": sn.status == "Active" and bool(sn.warehouse)}
 
 
+def mes_attach_units(M, wo_name, se):
+    if not M["has_units"](M):
+        return []
+    unit_dt = M["SF"]["UNIT_DOCTYPE"]
+    now = frappe.utils.now()
+    issue = None
+    taken = []
+    for row in se.items:
+        if not row.s_warehouse:
+            continue
+        need = int(frappe.utils.flt(row.transfer_qty or row.qty) + 1e-6)
+        if need <= 0:
+            continue
+        rows = frappe.db.sql("""select s.unit_id from `tabMES Material Scan` s join `tab""" + unit_dt + """` t on t.name = s.unit_id
+            where s.work_order=%s and s.item_code=%s and s.result='Valid' and s.resolved_as='tracked unit' and t.current_status='In Stock'
+            order by s.creation""", (wo_name, row.item_code), as_dict=True)
+        for r in rows:
+            if need <= 0:
+                break
+            if r.unit_id in taken:
+                continue
+            t = frappe.get_doc(unit_dt, r.unit_id)
+            if t.current_warehouse != row.s_warehouse:
+                if se.purpose != "Manufacture":
+                    continue
+                if issue is None:
+                    hit = frappe.get_all("Stock Entry", filters={"work_order": wo_name, "docstatus": 1, "purpose": "Material Transfer for Manufacture"},
+                                         pluck="name", order_by="creation desc", limit_page_length=1)
+                    issue = hit[0] if hit else ""
+                t.append("item_tracking_history", {"transaction_type": "Stock Entry", "transaction_reference": issue or None,
+                                                   "previous_warehouse": t.current_warehouse, "new_warehouse": row.s_warehouse,
+                                                   "movement_date": now, "performed_by": frappe.session.user})
+                t.current_warehouse = row.s_warehouse
+                t.last_transaction = issue or t.last_transaction
+                t.last_movement_date = now
+                t.save(ignore_permissions=True)
+            se.append("tracked_items", {"tracked_item": t.name, "item_code": row.item_code, "item_name": row.item_name,
+                                        "scanned_warehouse": row.s_warehouse})
+            taken.append(t.name)
+            need -= 1
+    return taken
+
+
 def mes_materials(M, wo):
     """Required materials of a work order with live MES verification state and stock."""
     scans = frappe.get_all("MES Material Scan", filters={"work_order": wo.name},
@@ -398,6 +451,7 @@ def mes_materials(M, wo):
             status = "Not Started"
         out.append({"item_code": r.item_code, "item_name": r.item_name, "image": info.get("image"),
                     "mode": info.get("mode"), "mode_label": info.get("mode_label"), "uom": r.stock_uom,
+                    "serial": bool(info.get("has_serial_no")),
                     "per_unit": round(required / wo.qty, 6) if wo.qty else 0, "required_qty": required,
                     "verified_qty": verified, "remaining_qty": max(required - verified, 0),
                     "units_scanned": len(valid) if info.get("mode") == "unit" else 0,
@@ -731,6 +785,7 @@ M["batch_moves"] = mes_batch_moves
 M["batch_available"] = mes_batch_available
 M["batch_split"] = mes_batch_split
 M["unit_state"] = mes_unit_state
+M["attach_units"] = mes_attach_units
 M["materials"] = mes_materials
 M["machine_down"] = mes_machine_down
 M["kits"] = mes_kits

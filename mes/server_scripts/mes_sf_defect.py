@@ -14,7 +14,7 @@ else:
         frappe.throw("Job card %s not found" % (name,))
     jc = frappe.get_doc("Job Card", name)
     if jc.company != M["COMPANY"]:
-        frappe.throw("Job card %s does not belong to %s" % (name, M["COMPANY"]), frappe.PermissionError)
+        frappe.throw("Job card %s is not on %s" % (name, M["PLANT_FLOOR"]), frappe.PermissionError)
     wo = frappe.get_doc("Work Order", jc.work_order)
     item_code = M["arg"](M, "item_code")
     allowed = [wo.production_item] + [r.item_code for r in wo.required_items]

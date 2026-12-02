@@ -15,11 +15,12 @@ rid = M["arg"](M, "request_id")
 
 def scan_out(M, doc_name, replayed):
     s = frappe.db.get_value("MES Material Scan", doc_name,
-                            ["name", "result", "reason", "item_code", "item_name", "unit_id", "serial_no", "batch_no", "qty", "scanned_value"], as_dict=True)
+                            ["name", "result", "reason", "item_code", "item_name", "unit_id", "serial_no", "batch_no", "qty", "scanned_value", "warehouse", "resolved_as"], as_dict=True)
     img = frappe.db.get_value("Item", s.item_code, "image") if s.item_code else None
     return {"ok": s.result == "Valid", "replayed": replayed, "scan": s.name, "result": s.result, "reason": s.reason,
             "item_code": s.item_code, "item_name": s.item_name, "image": img, "unit_id": s.unit_id,
-            "serial_no": s.serial_no, "batch_no": s.batch_no, "qty": s.qty, "value": s.scanned_value}
+            "serial_no": s.serial_no, "batch_no": s.batch_no, "qty": s.qty, "value": s.scanned_value,
+            "warehouse": s.warehouse, "resolved_as": s.resolved_as}
 
 
 prev = M["replay"](M, "MES Material Scan", rid)

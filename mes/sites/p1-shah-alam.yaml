@@ -31,6 +31,7 @@ sector_roles:
   MES Final Assembly: P1 Final Assembly Line
   MES Electrical Test: P1 Electrical Safety & Run Test
   MES Packing: P1 Packing
+  MES Go-Kart Assembly: P1 Go-Kart Assembly
 api_user:
   email: appsmith-mes@local.test
   roles: [Manufacturing User, Manufacturing Manager, Stock User, MES Batch Reader]
@@ -100,3 +101,4 @@ operators:
   P1-FAL-02: Priya Devi
   P1-TST-01: Chong Kar Wai
   P1-PCK-01: Azlan Shah
+  P1-GKA-01: Muhd Dan

@@ -59,7 +59,7 @@ if not raw_start:
     M["refuse"](M, "new_start is required")
 jc = frappe.get_doc("Job Card", jc_name)
 if jc.company != M["COMPANY"]:
-    frappe.throw("Job card %s does not belong to %s" % (jc_name, M["COMPANY"],), frappe.PermissionError)
+    frappe.throw("Job card %s is not on %s" % (jc_name, M["PLANT_FLOOR"],), frappe.PermissionError)
 if jc.docstatus != 0:
     M["refuse"](M, "Job card %s is submitted or cancelled and cannot be moved" % (jc_name,))
 if jc.status not in ("Open", "Material Transferred") or jc.time_logs:

@@ -7,7 +7,7 @@ if not name or not frappe.db.exists("Job Card", name):
     frappe.throw("Job card %s not found" % (name,))
 jc = frappe.get_doc("Job Card", name)
 if jc.company != M["COMPANY"]:
-    frappe.throw("Job card %s does not belong to %s" % (name, M["COMPANY"]), frappe.PermissionError)
+    frappe.throw("Job card %s is not on %s" % (name, M["PLANT_FLOOR"]), frappe.PermissionError)
 wo = frappe.get_doc("Work Order", jc.work_order)
 g = M["gate"](M, wo, jc.workstation, max(jc.total_completed_qty or 0, 1))
 reasons = g["reasons"]
@@ -31,6 +31,10 @@ for d in defects:
 issues = frappe.get_all("MES Machine Issue", filters={"workstation": jc.workstation},
                         fields=["name", "issue_type", "severity", "machine_status", "status", "description", "reported_by_name",
                                 "assigned_to", "resolution_notes", "creation"], order_by="creation desc", limit_page_length=10)
+wi = jc.get("custom_work_instructions") or frappe.db.get_value("Operation", jc.operation, "description") or ""
+for tag in ["</li>", "<br>", "<br/>", "<br />", "</p>", "</div>"]:
+    wi = wi.replace(tag, chr(10))
+work_instructions = [x.strip() for x in frappe.utils.strip_html(wi).split(chr(10)) if x.strip()]
 logs = [{"from_time": l.from_time, "to_time": l.to_time, "completed_qty": l.completed_qty, "mins": l.time_in_mins} for l in jc.time_logs]
 running = [l for l in jc.time_logs if l.from_time and not l.to_time]
 done = jc.docstatus == 1 or jc.status == "Completed"
@@ -48,7 +52,8 @@ frappe.response["message"] = {
             "status": "Running" if running else ("Paused" if jc.is_paused else jc.status),
             "qty": jc.for_quantity, "completed_qty": jc.total_completed_qty,
             "remaining_qty": max((jc.for_quantity or 0) - (jc.total_completed_qty or 0), 0),
-            "running_since": running[0].from_time if running else None, "time_logs": logs},
+            "running_since": running[0].from_time if running else None, "time_logs": logs,
+            "work_instructions": work_instructions},
     "work_order": {"name": wo.name, "status": wo.status, "qty": wo.qty, "produced_qty": wo.produced_qty,
                    "item_code": wo.production_item, "item_name": wo.item_name, "image": fg.get("image"),
                    "source_warehouse": wo.source_warehouse, "skip_transfer": wo.skip_transfer,
