@@ -1,12 +1,14 @@
 """Demo reset: remove test/demo junk items, wipe every Voltra transaction (work orders, job cards, stock, scans, defects,
 batches, tracked units) and rebuild a clean demo floor: fresh stock (raw materials, per-unit sub-assemblies with
-8-digit barcodes, one batch per -B raw material) and one open work order per default BOM.
+serial-number barcodes such as MOT-00834, one B-YYMM-NNN batch per -B raw material) and one open work order per default BOM.
 
 Masters stay: company, items, BOMs, workstations, employees, roles, users, server scripts, assembly workflows.
 Items shared with another company (the go-kart parts) keep their other-company serials and units; only Voltra-warehouse ones go.
-After a reset, re-create the go-kart line with gokart_setup.py --stock-sets 8 --orders 3.
+Before the wipe, demo_cleanup.py (copied next to this script) archives Shopify imports and removes old-demo leftovers and
+orphaned ledger/serial rows; --no-cleanup skips it, --cleanup-only runs nothing else.
+After a reset, re-create the go-kart line (its own P1-GKA-01 cell) with gokart_setup.py --stock-sets 8 --orders 3.
 
-Runs inside the bench: FRAPPE_SITE=frontend ../env/bin/python demo_reset.py <products.yaml> <site.yaml> [--wipe-only | --orders-only]
+Runs inside the bench: FRAPPE_SITE=frontend ../env/bin/python demo_reset.py <products.yaml> <site.yaml> [--wipe-only | --orders-only | --cleanup-only] [--no-cleanup]
 """
 import json
 import math
@@ -93,7 +95,7 @@ def wipe_voltra(company, items, shared):
         delete_docs("Downtime Entry", frappe.db.sql_list("select name from `tabDowntime Entry` where workstation like 'P1-%%'"))
     for dt in ("Stock Entry", "Job Card", "Work Order", "Production Plan", "Serial and Batch Bundle", "Repost Item Valuation",
                "Stock Ledger Entry", "GL Entry", "Payment Ledger Entry", "Stock Reservation Entry", "Bin", "Barcode Printing",
-               "Material Request", "Quality Inspection"):
+               "Material Request", "Quality Inspection", "Purchase Receipt", "Delivery Note"):
         if not frappe.db.exists("DocType", dt) or not frappe.get_meta(dt).has_field("company"):
             continue
         delete_docs(dt, frappe.get_all(dt, filters={"company": company}, pluck="name"))
@@ -190,7 +192,7 @@ def rebuild(P, S, rates):
             qty_rows.append((code, q))
     receipt(company, w["stores"], qty_rows, "Demo opening stock: raw materials and quantity-counted sub-assemblies", rates, P, False)
     frappe.db.commit()
-    receipt(company, w["stores"], unit_rows, "Demo opening stock: per-unit sub-assemblies (8-digit unit barcodes)", rates, P, True)
+    receipt(company, w["stores"], unit_rows, "Demo opening stock: per-unit sub-assemblies (serial-number barcodes)", rates, P, True)
     frappe.db.commit()
     receipt(company, w["stores"], batch_rows, "Demo opening stock: one batch per batch-tracked raw material", rates, P, False)
     frappe.db.commit()
@@ -241,6 +243,13 @@ def main():
         LOG["shared_items"] = shared
         rates = snapshot_rates(company)
         LOG["rates"] = rates
+        if "--orders-only" not in sys.argv and "--no-cleanup" not in sys.argv:
+            sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+            import demo_cleanup
+            LOG["cleanup"] = {k: len(v) for k, v in demo_cleanup.run(company).items()}
+            frappe.db.commit()
+            if "--cleanup-only" in sys.argv:
+                return
         if "--orders-only" not in sys.argv:
             remove_junk()
             frappe.db.commit()
