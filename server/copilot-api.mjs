@@ -115,6 +115,7 @@ function migrate() {
 migrate();
 
 const DEFAULT_SETTINGS = {
+  brand: 'SHRDC',
   company: 'SHRDC',
   default_reorder_level: 10,
   pending_transfer_days: 1,
@@ -2358,6 +2359,11 @@ async function floorCurrency(company, settings) {
   return settings.currency || null;
 }
 
+async function floorLabel(warehouse, company) {
+  const abbr = (await loadCompanies().catch(() => [])).find((c) => c.name === company)?.abbr;
+  return abbr && warehouse.endsWith(` - ${abbr}`) ? warehouse.slice(0, -(abbr.length + 3)) : warehouse;
+}
+
 async function buildFloorSnapshot() {
   const hit = cacheGet('floor_snapshot', 10000);
   if (hit) return hit;
@@ -2531,7 +2537,8 @@ async function buildFloorSnapshot() {
   }
   stations.sort((a, b) => Number(!jobs[a.name]) - Number(!jobs[b.name]) || String(a.name).localeCompare(String(b.name)));
   const downStates = floorList(settings.floor_down_statuses || 'Problem,Maintenance');
-  const ws = stations.slice(0, maxWs).map((s) => ({
+  const busy = stations.filter((s) => jobs[s.name]).length;
+  const ws = stations.slice(0, Math.max(maxWs, busy)).map((s) => ({
     name: s.name,
     cap: Math.max(Math.trunc(num(s.production_capacity)), 1),
     op: (jobs[s.name] || [{ op: 'Workstation' }])[0].op,
@@ -2564,7 +2571,7 @@ async function buildFloorSnapshot() {
       setup: { ok: !problems.length, problems, settings_url: `${APP_URL}/settings` },
       warehouses: found,
       fg: {
-        name: fg.length === 1 ? fg[0] : 'Finished Goods',
+        name: fg.length === 1 ? await floorLabel(fg[0], company) : 'Finished Goods',
         cap: num(settings.floor_fg_capacity) || 5000,
         lines: fgLines,
         log: fgLog,
@@ -2583,7 +2590,7 @@ const FLOOR_HTML = readFileSync(join(SERVER_DIR, 'vendor', 'warehouse-floor.html
   .replace('https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js', '/floor/three.min.js')
   .replace(
     '<script>\n(function () {',
-    `<script>document.documentElement.dataset.theme = 'dark'; window.WF_CONFIG = { snapshotUrl: '/floor/snapshot', refreshMs: 30000 };</script>\n<script>\n(function () {`
+    `<script>document.documentElement.dataset.theme = 'dark'; window.WF_CONFIG = { snapshotUrl: '/floor/snapshot', refreshMs: 30000, liveOnly: true, brand: __WF_BRAND__ };</script>\n<script>\n(function () {`
   );
 const THREE_JS = readFileSync(join(SERVER_DIR, 'vendor', 'three.min.js'), 'utf8');
 
@@ -2924,7 +2931,10 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && path === '/health') return send(res, 200, await health());
     if (req.method === 'GET' && path === '/scanner') return send(res, 200, SCANNER_HTML, 'text/html; charset=utf-8');
     if (req.method === 'GET' && path === '/scanner/jsqr.js') return send(res, 200, JSQR, 'application/javascript; charset=utf-8');
-    if (req.method === 'GET' && path === '/floor') return send(res, 200, FLOOR_HTML, 'text/html; charset=utf-8');
+    if (req.method === 'GET' && path === '/floor') {
+      const brand = JSON.stringify(getSettings().brand || '').replace(/</g, '\\u003c');
+      return send(res, 200, FLOOR_HTML.replace('__WF_BRAND__', brand), 'text/html; charset=utf-8');
+    }
     if (req.method === 'GET' && path === '/floor/three.min.js') return send(res, 200, THREE_JS, 'application/javascript; charset=utf-8');
     if (req.method === 'GET' && path === '/floor/snapshot') return send(res, 200, await buildFloorSnapshot());
     if (req.method === 'GET' && path === '/companies') {

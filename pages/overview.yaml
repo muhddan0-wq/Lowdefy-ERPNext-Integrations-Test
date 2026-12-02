@@ -10,13 +10,13 @@ properties:
   logo:
     src: /logo.svg
     srcMobile: /logo-mark.svg
-    alt: ERP Copilot
+    alt: SHRDC Copilot
     style:
       height: 34px
       width: auto
   breadcrumb:
     list:
-    - label: ERPNext Control Centre
+    - label: SHRDC Control Centre
     - label: Control Centre
   menu:
     links:

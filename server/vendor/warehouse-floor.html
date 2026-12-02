@@ -164,7 +164,7 @@ summary { cursor: pointer; color: var(--muted); font-size: 11px; letter-spacing:
       <h1>ERPNext Warehouse Floor</h1>
       <p class="sub">The whole manufacturing flow on one line, left to right: supplier trucks unload raw materials at the receiving dock, Stores and Work In Progress silos (one per item type), the workbenches running Job Cards, the Finished Goods store, then delivery trucks loading at the dispatch dock.</p>
     </div>
-    <span class="tag" id="tagSrc">Prototype · sample data</span>
+    <span class="tag" id="tagSrc">Loading live data</span>
   </header>
 
   <div class="banner" id="banner" role="status" hidden></div>
@@ -821,7 +821,7 @@ function renderInspector() {
       '<dt>Running / queued</dt><dd>Job Cards at that workstation</dd>' +
       '<dt>Path</dt><dd>Routing operations in sequence order</dd>' +
       '<dt>Supplier truck</dt><dd>Purchase Receipt (else open Purchase Order)</dd><dt>Delivery truck</dt><dd>Delivery Note (else open Sales Order)</dd></dl>' +
-      '<p class="note" style="margin-top:8px">This page uses generated sample data. The mapping is the plan for ERPNext V16.</p></details>';
+      '<p class="note" style="margin-top:8px">' + (SRC === 'erp' ? 'Every value on this page is read live from ERPNext.' : 'This page uses generated sample data.') + '</p></details>';
   } else h = e.kind === 'fgitem' ? fgHtml(e) : (e.kind === 'stock' ? stockHtml(e) : (e.kind === 'item' ? itemHtml(e) : wsHtml(e)));
   box.innerHTML = h + routeHtml();
 }
@@ -1030,7 +1030,7 @@ function updateLabels() {
     curRoute.steps.forEach(function (s, i) {
       if (!s.ws) return;
       var o = objs[s.ws.id], el = labelEl('r' + i, 'step'); el._keep = true;
-      placeLabel(el, o.x, 0.05, o.z + BLOCK * 0.95, 'Step ' + (i + 1) + ' · ' + s.op);
+      placeLabel(el, o.x, 0.05, o.z + BLOCK * 0.95, s.op);
     });
   }
   if (objs[0].s > 0.5) { var gl = labelEl('wh', 'grp'); gl._keep = true; placeLabel(gl, curLayout.itemsX || 0, PLATE_H + H + ROOF_H + 2.2, WH_Z, 'Stores + WIP · ' + NITEM + ' item types'); }
@@ -1394,6 +1394,18 @@ setInterval(function () { if (selId !== null) renderInspector(); }, 30000);
   //   window.WF_CONFIG = { baseUrl: 'https://erp.example.com', apiKey: '...', apiSecret: '...', currency: 'USD', locale: 'en-US', refreshMs: 30000 };
   // Or open the page as  ...warehouse-floor.html?site=https://erp.example.com  (uses the browser's login to that site).
   var cfg = window.WF_CONFIG = window.WF_CONFIG || {}, started = false;
+  if (cfg.brand) {
+    document.title = cfg.brand + ' Warehouse Floor';
+    document.querySelector('header.top h1').textContent = cfg.brand + ' Warehouse Floor';
+  }
+  function noLive(title, problems) {
+    var bn = document.getElementById('banner'), bt = document.createElement('b'), ul = document.createElement('ul');
+    bt.textContent = title;
+    problems.forEach(function (t) { var li = document.createElement('li'); li.textContent = t; ul.appendChild(li); });
+    bn.textContent = ''; bn.appendChild(bt); bn.appendChild(ul); bn.hidden = false;
+    document.getElementById('tagSrc').textContent = 'No live data';
+    setTimeout(function () { location.reload(); }, cfg.refreshMs || 30000);
+  }
   var base = String(new URLSearchParams(location.search).get('site') || cfg.baseUrl || '').replace(/\/+$/, '');
   var token = cfg.apiKey && cfg.apiSecret ? 'token ' + cfg.apiKey + ':' + cfg.apiSecret : '';
   window.__WF_BASE = base;
@@ -1428,6 +1440,12 @@ setInterval(function () { if (selId !== null) renderInspector(); }, 30000);
     })
     .catch(function (err) {
       console.error(err);
+      if (cfg.liveOnly) {
+        noLive(err.empty ? 'No stock in the plant warehouses' : 'ERPNext is not reachable',
+          err.empty ? ((setupInfo && setupInfo.problems) || ['ERPNext has no stock in the Stores, Work In Progress or Finished Goods warehouses yet.'])
+            : ['The floor could not read ERPNext (' + err.message + '). It retries every ' + Math.round((cfg.refreshMs || 30000) / 1000) + ' seconds.']);
+        return;
+      }
       if (err.empty) {
         setupInfo = setupInfo || { problems: ['No stock was found in the configured warehouses.'], url: base + '/app/warehouse-floor-settings' };
         setupInfo.title = 'Showing sample data';

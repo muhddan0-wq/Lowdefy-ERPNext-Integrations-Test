@@ -1,5 +1,5 @@
 lowdefy: 7.1.0
-name: ERPNext Copilot
+name: SHRDC ERPNext Copilot
 
 plugins:
   - name: '@lowdefy/blocks-antd'
