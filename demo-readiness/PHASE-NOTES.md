@@ -413,5 +413,9 @@ for the next phase with the same instructions.
   - erpnext-copilot `demo` → `muhddan0-wq/Lowdefy-ERPNext-Integrations-Test` `demo` (6838ed4..6dfb294, plus this notes commit).
   - Stack repo `demo` → new branch `msf4-0/erpnext-v16-integrations-demo` `demo` (52a5ec7..65e9675 on main f2d3fa5), tracking set.
     PR link: https://github.com/msf4-0/erpnext-v16-integrations-demo/pull/new/demo (no PR opened).
+  - Follow-up, at the user's request ("supposed to push to mes x erp also", "push to demo branch"): the msf4-0 repo `demo`
+    branch now also holds this repo under `erpnext-copilot/`. It is a snapshot of `demo` at 17219f0: tracked files only,
+    no history, secret-scanned, and the old `lowdefy/` folder is untouched. Commit 41e6c6d, pushed 65e9675..41e6c6d.
+    The copy does not update itself: copy changes made here across again, or pick one home for the code.
 - **Run complete.** Next decisions for the user: a clean build with `DEMO_START` on the demo morning (fixes "Late"), and whether
   to open a PR from `demo` into `main` in either repo.

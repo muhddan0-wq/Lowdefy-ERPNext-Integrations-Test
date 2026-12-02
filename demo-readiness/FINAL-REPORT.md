@@ -69,6 +69,8 @@ All in `DEMO-RUNBOOK.md`:
   - item_tracking: compact serial and batch numbers.
   - Setup scripts: seed an empty site, install missing apps.
   - Shopify store fallback removed.
+  - `erpnext-copilot/`: a snapshot of the erpnext-copilot repo (copilot + Appsmith MES) at 17219f0, commit 41e6c6d, so the
+    msf4-0 `demo` branch holds the whole demo. It does not sync by itself.
 - **Never committed**: `.env` files, `mes/.secrets/`, Appsmith dumps and `backups/`. The staged diffs were scanned for the live `.env` and API-key values: none found.
 
 ## Before the demo
